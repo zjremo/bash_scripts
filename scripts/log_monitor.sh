@@ -363,6 +363,7 @@ should_print_line() {
 
     # Filter by keyword 
     if [[ -n "$filter_keyword" ]]; then
+        # ,,符号表示取小写
         line_lower=${line,,}
         keyword_lower=${filter_keyword,,}
 
@@ -400,6 +401,9 @@ summarize_stream() {
     local -i error_count=0
     local -i unknown_count=0
 
+    # IFS设置为空，确保line的行首和行尾的空白字符不被IFS吞掉
+    # [[ -n "$line" ]] 最后一行如果没有换行符，read会返回非0状态，所以此时需要加上这个
+    # 保证没有加上换行符号的最后一行被处理
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" ]] && continue
 

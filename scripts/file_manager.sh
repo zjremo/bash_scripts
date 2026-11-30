@@ -108,7 +108,7 @@ parse_args() {
 # ==========================================
 
 validate_directory() {
-    if [[ ! -d "$dir_path" ]]; then
+    if [[ ! -d "$dir_path" || -L "$dir_path" ]]; then
         error "Not a valid directory: $dir_path"
         exit 2
     fi
@@ -118,6 +118,7 @@ validate_directory() {
         exit 2
     fi
 
+    # 权限校验
     if [[ ! -r "$dir_path" || ! -x "$dir_path" ]]; then
         error "Directory is not accessible: $dir_path"
         exit 2
