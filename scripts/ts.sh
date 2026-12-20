@@ -60,10 +60,11 @@ parse_arguments() {
         *)
             error "Too many arguments"
             usage>&2
+            return 1
             ;;
     esac
 
-    if [[ -z "projects_root" ]]; then
+    if [[ -z "$projects_root" ]]; then
         error "projects_root path is empty"
         return 1
     fi
@@ -113,20 +114,20 @@ display_all_projects_and_choose() {
     local -a projects_list=()
     local -i cnt=0
     for project in "$projects_root"/*; do
-        [[ -e "$project"  ]] || continue
+        [[ -d "$project" && ! -L "$project" ]] || continue
         printf "[$cnt]:$project\n"
         cnt=$((cnt+1))
         projects_list+=("$project")
     done
 
     if ((cnt==0)); then
-        errro "Your projects_root is a empty directory!"
+        error "Your projects_root is an empty directory!"
         return 1
     fi
 
     info "please choose your workspace: begin from 0 to $cnt(exclude)"
     local workspace=""
-    while read -p 'You choose:' workspace_id; do
+    while IFS= read -r -p 'You choose:' workspace_id; do
         if check_inputId "$workspace_id" "$cnt"; then
             workspace="${projects_list[workspace_id]}"
             break
