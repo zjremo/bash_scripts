@@ -14,6 +14,7 @@ error() {
 VERSION="1.0.0"
 DEFAULT_projects_DIR="${HOME}/codes"
 projects_root=""
+declare -i already_has_session=0
 #======================================
 
 usage() {
@@ -109,7 +110,7 @@ check_inputId() {
     return 1
 }
 
-display_all_projects_and_choose() {
+display_all_projects_and_select() {
     info "show all projects in $projects_root"
     local -a projects_list=()
     local -i cnt=0
@@ -127,7 +128,12 @@ display_all_projects_and_choose() {
 
     info "please choose your workspace: begin from 0 to $cnt(exclude)"
     local workspace=""
-    while IFS= read -r -p 'You choose:' workspace_id; do
+    while true; do
+        if ! IFS= read -r -p 'You choose:' workspace_id; then
+            error 'Interrupt read!'
+            return 1
+        fi
+
         if check_inputId "$workspace_id" "$cnt"; then
             workspace="${projects_list[workspace_id]}"
             break
@@ -136,6 +142,58 @@ display_all_projects_and_choose() {
     done
 
     info "Your workspace: $workspace"
+    REPLY="$workspace"
+    return 0
+}
+
+check_tmux() {
+    if ! command -v tmux &>/dev/null; then
+        error "tmux is not installed"
+        return 1
+    fi
+    return 0
+}
+
+create_tmux_session() {
+    local project="$1"
+    local session_name="${project##*/}"
+
+    # Check whether session exists
+    if tmux has-session -t "$session_name"; then
+        info "$session_name has been existed, reuse it"
+        REPLY="$session_name"
+        already_has_session=1
+        return 0
+    fi
+
+    info "creating tmux session: $session_name ..."
+    # create session with editor window
+    tmux new-session \
+        -d \
+        -s "$session_name" \
+        -n "editor" \
+        -c "$project"
+
+    # create shell window
+    tmux new-window \
+        -t "$session_name" \
+        -n "shell" \
+        -c "$project"
+    info "$session_name has been created successfully!"
+
+    REPLY="$session_name"
+    return 0
+}
+
+attach_tmux_session() {
+    local session_name="$1"
+    info "connecting to session: $session_name"
+
+    if [[ -n "${TMUX:-}" ]]; then # 当前在tmux session里面
+        tmux switch-client -t "$session_name"
+    else
+        tmux attach-session -t "$session_name"
+    fi
 }
 
 main() {
@@ -145,7 +203,17 @@ main() {
     projects_root="$REPLY"
     info "get absolute projectss root path: $projects_root"
 
-    display_all_projects_and_choose
+    display_all_projects_and_select
+    local selected_project="$REPLY"
+    # tmux must exists
+    check_tmux
+    
+    # create tmux session
+    create_tmux_session "$selected_project"
+    local session_name="$REPLY"
+
+    # attach the tmux session
+    attach_tmux_session "$session_name"
 }
 
 main "$@"
