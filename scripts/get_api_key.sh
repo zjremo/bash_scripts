@@ -33,6 +33,59 @@ workspace=""
 output_file_path="/home/jrz/data/record.txt"
 temp_output_file_path=""
 
+KEY_PATTERN='sk-[[:alnum:]_-]{20,}|sk_live_[[:alnum:]_-]{20,}|ghp_[[:alnum:]]{30,}|github_pat_[[:alnum:]_]{30,}'
+API_KEY_PATTERN='[[:alnum:]_]*api[_-]?key[[:alnum:]_]*[[:space:]]*[:=][[:space:]]*["\047]?[[:alnum:]_./+=-]{8,}'
+
+declare -a exclude_dirs=(
+    # Version control
+    ".git"
+    ".svn"
+    ".hg"
+
+    # IDE
+    ".vscode"
+    ".idea"
+
+    # Dependencies
+    "node_modules"
+    "vendor"
+    ".venv"
+    "venv"
+    "__pypackages__"
+
+    # Build artifacts
+    "target"
+    "build"
+    "dist"
+    "out"
+    "bin"
+    "obj"
+
+    # Cache
+    "__pycache__"
+    ".pytest_cache"
+    ".mypy_cache"
+    ".ruff_cache"
+    ".gradle"
+    ".next"
+    ".nuxt"
+    ".turbo"
+    ".cache"
+
+    # Coverage and test artifacts
+    "coverage"
+    "htmlcov"
+
+    # Temporary
+    "tmp"
+    "temp"
+
+    # models
+    "llm_models"
+
+    ".local/share"
+)
+
 parse_arguments() {
     while (($# > 0)); do
         case "$1" in
@@ -169,16 +222,77 @@ verify_temp_output_path() {
 
 search_single_file() {
     local single_file="$1"
+    local output_path="$2"
+    local result=""
+
+    info "search $single_file begin..."
+    if result=$(grep -Ein "$KEY_PATTERN|$API_KEY_PATTERN" "$single_file"); then
+        { 
+            printf "========%s========\n" "$single_file"
+            printf "%s\n" "$result"
+            printf "==================\n\n\n"
+        } >> "$output_path"
+        info "search $single_file over successfully"
+    else
+        status=$?
+
+        if ((status == 1)); then
+            info "no matched content in $single_file"
+            return 0
+        fi
+
+        error "search $single_file failed"
+        return "$status"
+    fi
 }
 
-# traverse_workspace() {
-#     local dir_path="$1"
-#     local opt_file_path="$2"
+verify_traverse_directory() {
+    local dir_path="$1"
+    if [[ ! -e "$dir_path" ]]; then
+        return 1
+    fi
 
-#     for f in "$dir_path"/*; do
-        
-#     done
-# }
+    if [[ ! -d "$dir_path" || -L "$dir_path" ]]; then
+        return 1
+    fi
+
+    if ! REPLY=$(realpath -e "$dir_path"); then
+        return 1
+    fi
+
+    # check exclude dir
+	for exclude_dir in "${exclude_dirs[@]}"; do
+		if [[ "$exclude_dir" == "${dir_path##*/}" ]]; then
+			return 1
+		fi
+	done
+
+	# 排除go语言下载的包
+	if [[ "$dir_path" == */pkg/mod || "$dir_path" == */pkg/sumdb ]]; then
+        return 1
+    fi
+
+    info "verify $dir_path correctly"
+    return 0
+
+}
+
+traverse_workspace() {
+    local dir_path="$1"
+    local opt_file_path="$2"
+
+    shopt -s nullglob dotglob
+
+    for f in "$dir_path"/*; do
+        if verify_traverse_directory "$f"; then # 满足要求的目录就继续深搜
+            traverse_workspace "$REPLY" "$opt_file_path"
+            continue
+        fi
+        if [[ -f "$f" ]]; then
+            search_single_file "$f" "$opt_file_path"
+        fi
+    done
+}
 
 main() {
     parse_arguments "$@"
@@ -193,7 +307,7 @@ main() {
     verify_temp_output_path "$temp_output_file_path"
     info "output_file_path: $output_file_path"
 
-    # traverse_workspace "$workspace" "$output_file_path"
+    traverse_workspace "$workspace" "$output_file_path"
 }
 
 main "$@"
