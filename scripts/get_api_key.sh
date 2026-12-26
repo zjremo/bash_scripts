@@ -33,8 +33,14 @@ workspace=""
 output_file_path="/home/jrz/data/record.txt"
 temp_output_file_path=""
 
-KEY_PATTERN='sk-[[:alnum:]_-]{20,}|sk_live_[[:alnum:]_-]{20,}|ghp_[[:alnum:]]{30,}|github_pat_[[:alnum:]_]{30,}'
-API_KEY_PATTERN='[[:alnum:]_]*api[_-]?key[[:alnum:]_]*[[:space:]]*[:=][[:space:]]*["\047]?[[:alnum:]_./+=-]{8,}'
+# Known API key formats
+KEY_PATTERN='(sk-[[:alnum:]_-]{16,}|sk-ant-[[:alnum:]_-]{16,}|AIza[[:alnum:]_-]{30,}|sk-or-v1-[[:alnum:]_-]{16,}|gsk_[[:alnum:]_-]{16,}|ghp_[[:alnum:]]{30,}|github_pat_[[:alnum:]_]{30,}|hf_[[:alnum:]_-]{16,})'
+
+# Generic sensitive variable assignments
+API_KEY_PATTERN='((^|[^[:alnum:]_])([[:alnum:]_.-]+[_-])?(api[_-]?key|secret[_-]?key|access[_-]?key|auth[_-]?key|client[_-]?key|key|token|secret|password|credential|api[_-]?token|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret)[[:alnum:]_.-]*["[:space:]]*[:=][[:space:]]*["\047]?[^[:space:],;]{8,})'
+
+# HTTP Authorization
+AUTH_PATTERN='([Aa]uthorization[[:space:]]*:[[:space:]]*["\047]?[Bb]earer[[:space:]]+[^[:space:],;"]{8,}|[Bb]earer[[:space:]]+[[:alnum:]_.~+/-]{8,})'
 
 declare -a exclude_dirs=(
     # Version control
@@ -45,6 +51,12 @@ declare -a exclude_dirs=(
     # IDE
     ".vscode"
     ".idea"
+    ".zed"
+
+    # ssh
+    ".vscode-server"
+    ".cursor-server"
+    ".zed-server"
 
     # Dependencies
     "node_modules"
@@ -84,6 +96,23 @@ declare -a exclude_dirs=(
     "llm_models"
 
     ".local/share"
+    # anaconda3
+    "anaconda3"
+
+    # npm and nvm
+    ".npm"
+    ".nvm"
+)
+
+declare -a exclude_file_suffix=(
+    "csv"
+    "pdf"
+    "doc"
+    "docx"
+    "tar.gz"
+    "zip"
+    # 模型文件
+    "Safetensors"
 )
 
 parse_arguments() {
@@ -226,7 +255,7 @@ search_single_file() {
     local result=""
 
     info "search $single_file begin..."
-    if result=$(grep -Ein "$KEY_PATTERN|$API_KEY_PATTERN" "$single_file"); then
+    if result=$(grep -Ein "$KEY_PATTERN|$API_KEY_PATTERN|$AUTH_PATTERN" "$single_file"); then
         { 
             printf "========%s========\n" "$single_file"
             printf "%s\n" "$result"
@@ -277,6 +306,19 @@ verify_traverse_directory() {
 
 }
 
+verify_exclude_file() {
+    local file="$1"
+    # 取小写方便后面比较
+    file="${file,,}"
+    for exclude_file in "${exclude_file_suffix[@]}"; do
+        exclude_file="${exclude_file,,}"
+        if [[ "$file" == *."$exclude_file" ]]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
 traverse_workspace() {
     local dir_path="$1"
     local opt_file_path="$2"
@@ -288,7 +330,8 @@ traverse_workspace() {
             traverse_workspace "$REPLY" "$opt_file_path"
             continue
         fi
-        if [[ -f "$f" ]]; then
+
+        if [[ -f "$f" ]] && verify_exclude_file "$f"; then
             search_single_file "$f" "$opt_file_path"
         fi
     done
