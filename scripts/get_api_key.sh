@@ -17,7 +17,7 @@ Usage:
 
 Options:
     -h, --help       Display this help message
-    -u, --user       go to the user home to search api key
+    -u, --user       verify user own workspace
     -o               output file path
 
 Examples:
